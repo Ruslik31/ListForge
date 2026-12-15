@@ -19,7 +19,7 @@ const nft = [
     'add chain ' + tab + ' protect { type filter hook postrouting priority 89; policy accept; }',
     'flush chain ' + tab + ' protect'
 ];
-const dns = [], closed = [];
+const closed = [], guarded = {}, denied = {};
 let waiting = false, fault = false, count = 0;
 function list(v) { return type(v) == 'array' ? v : v ? [v] : []; }
 function read(path) { return json(fs.readfile(path) || '{}'); }
@@ -29,6 +29,90 @@ function write(path, data) {
         die('ListForge: cannot write ' + path + '\n');
 }
 function command(s) { return system(s + ' >/dev/null 2>&1') == 0; }
+// Detour atomically replaces the generated files, including on list-only updates.
+// The common case is a metadata check, with no DNS parsing or service restart.
+function inputs() {
+    let files = [ '/etc/config/detour', '/etc/config/dhcp', base + '/storage.json' ];
+    for (let d in dirs) {
+        push(files, d + '/detour.conf');
+        for (let f in fs.glob(d + '/detour-list-*.conf')) push(files, f);
+    }
+    return join('\n', map(sort(files), (path) => {
+        let s = fs.stat(path);
+        return path + ' ' + (s ? join(':', [s.inode,s.size,s.mtime,s.ctime]) : '-');
+    }));
+}
+function parent(h) {
+    let i = index(h, '.');
+    return i < 0 ? '' : substr(h,i+1);
+}
+function covered(h, names) {
+    while (h) {
+        if (names[h]) return true;
+        h = parent(h);
+    }
+    return false;
+}
+function validSet(t) {
+    return match(t, /^(4#inet#detour#dom4_p|6#inet#detour#dom6_p)[1-9][0-9]{0,2}$/);
+}
+// dnsmasq uses the longest matching suffix and the first rule on a tie.
+// Keep only protected names, their applicable parents and explicit children.
+function dnsBody(d) {
+    let dns = [], ancestors = {}, emit = {}, rules = {}, extra = 0;
+    for (let h in denied) push(dns, 'address=/' + h + '/');
+    for (let h in guarded) {
+        emit[h] = true;
+        for (let a = parent(h); a; a = parent(a)) { ancestors[a] = true; }
+    }
+    if (length(guarded) && d) {
+        let paths = fs.glob(d + '/detour-list-*.conf');
+        if (fs.stat(d + '/detour.conf')) push(paths,d + '/detour.conf');
+        for (let path in paths) {
+            let f = fs.open(path,'r');
+            if (!f) return null;
+            let line;
+            while ((line = f.read('line')) != null) {
+                if (index(line,'nftset=/') != 0) continue;
+                let parts = split(trim(substr(line,8)), '/');
+                let sets = split(pop(parts), ',');
+                for (let h in parts) {
+                    if (!ancestors[h] && !covered(h,guarded)) continue;
+                    if (!match(h,/^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/) || length(h)>253) continue;
+                    if (!rules[h]) {
+                        if (++extra > 4096) { f.close(); return null; }
+                        rules[h] = {};
+                    }
+                    for (let t in sets) if (validSet(t)) rules[h][t] = true;
+                    if (covered(h,guarded)) emit[h] = true;
+                }
+            }
+            let failed = f.error();
+            f.close();
+            if (failed) return null;
+        }
+    }
+    for (let h in emit) {
+        if (covered(h,denied)) continue;
+        let targets = {};
+        for (let a = h; a; a = parent(a)) {
+            for (let t in (guarded[a] || {})) targets[t] = true;
+            for (let t in (rules[a] || {})) targets[t] = true;
+        }
+        let line = 'nftset=/' + h + '/' + join(',',sort(keys(targets)));
+        if (length(line) > 1000) return null;
+        push(dns,line);
+        if (guarded[h]) push(dns,'address=/' + h + '/100::');
+    }
+    return length(dns) ? join('\n',dns) + '\n' : '';
+}
+let c = cursor('/etc/config', state + 'committed');
+c.foreach('dhcp','dnsmasq', (s) => {
+    let d = split(s.confdir || ('/tmp/dnsmasq.' + s['.name'] + '.d'), ',')[0];
+    if (match(d, /^\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/) && index(dirs,d)<0) push(dirs,d);
+});
+let stamp = inputs();
+if (ARGV[0] == 'poll' && fs.readfile(state + 'guard.sources') == stamp) exit(0);
 for (let file in fs.glob(base + '/lists/*.json')) {
     let v = read(file);
     if (!v.protect) continue;
@@ -43,15 +127,10 @@ for (let file in fs.glob(base + '/lists/*.json')) {
 }
 if (!count && !preview && !fs.stat(state + 'guard.state') && !fs.stat(state + 'guard.dirty')) exit(0);
 
-let c = cursor('/etc/config', state + 'committed');
 let storage = preview ? '/tmp/listforge' : (read(base + '/storage.json').storage || '/tmp/listforge');
 let connected = {};
-c.foreach('dhcp','dnsmasq', (s) => {
-    let d = split(s.confdir || ('/tmp/dnsmasq.' + s['.name'] + '.d'), ',')[0];
-    if (match(d, /^\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/) && index(dirs,d)<0) push(dirs,d);
-});
 c.foreach(config, 'list', (l) => {
-    if (l.enabled == '0' || l.kind != 'domain' || l.url) return;
+    if (l.enabled == '0' || (l.kind && l.kind != 'auto' && l.kind != 'domain') || l.url) return;
     for (let id in names)
         if (l.file == storage + '/out/' + id + '/current/domains.txt') connected[id] = l.policy;
 });
@@ -99,21 +178,25 @@ for (let key,hosts in names) {
     }
     for (let h in hosts) {
         push(closed, 'address=/' + h + '/');
-        if (!ready) { push(dns, 'address=/' + h + '/'); continue; }
-        // dnsmasq uses the FIRST equal nftset entry. Put both sets on that line.
-        push(dns, sprintf('nftset=/%s/4#inet#listforge_guard#guard4_%d,4#inet#detour#dom4_p%d,6#inet#listforge_guard#guard6_%d,6#inet#detour#dom6_p%d',h,id,id,id,id));
-        push(dns, 'address=/' + h + '/100::');
+        if (!ready) { denied[h] = true; continue; }
+        if (!guarded[h]) guarded[h] = {};
+        for (let af in [4,6]) {
+            guarded[h][af + '#inet#listforge_guard#guard' + af + '_' + id] = true;
+            guarded[h][af + '#inet#detour#dom' + af + '_p' + id] = true;
+        }
     }
     status[key] = ready ? 'vpn' : valid && length(devs) ? 'waiting' : 'unlinked';
     if (!ready) waiting = true;
 }
 let rules = count ? join('\n',nft) + '\n' : '';
-let body = count ? join('\n',dns) + '\n' : '';
-if (preview) { print(sprintf('%J',{ rules, body, status, dirs })); exit(0); }
+if (preview) {
+    let body = dnsBody(dirs[0]);
+    if (body == null) exit(5);
+    print(sprintf('%J',{ rules, body, status, dirs })); exit(0);
+}
 if (count) {
     write(state + 'guard.nft',rules);
     if (!command('nft -f ' + state + 'guard.nft')) {
-        body = join('\n',closed) + '\n';
         fault = waiting = true;
     }
 }
@@ -121,6 +204,11 @@ if (!length(dirs) && count) fault = true;
 let changed = false;
 for (let d in dirs) {
     if (!fs.stat(d)) fs.mkdir(d,0755);
+    let body = fault ? null : dnsBody(d);
+    if (body == null) {
+        body = count ? join('\n',closed) + '\n' : '';
+        fault = waiting = true;
+    }
     let path = d + dnsfile;
     if ((fs.readfile(path) || '') == body) continue;
     if (length(body)) write(path,body);
@@ -136,9 +224,11 @@ if (!count && !fault) {
     if (command('nft -t list table ' + tab) && !command('nft delete table ' + tab)) exit(4);
     fs.unlink(state + 'guard.nft');
     fs.unlink(state + 'guard.state');
+    fs.unlink(state + 'guard.sources');
 }
 else write(state + 'guard.state',sprintf('%J',status));
 if (waiting || fault) write(state + 'guard.wait','1');
 else fs.unlink(state + 'guard.wait');
 if (fault) exit(5);
+if (count) write(state + 'guard.sources',stamp);
 fs.unlink(state + 'guard.dirty');

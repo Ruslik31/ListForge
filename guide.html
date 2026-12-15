@@ -10,7 +10,7 @@
 @media print{body{background:white;color:black;font-size:10pt}main{padding:0}nav{display:none}section{break-inside:avoid;padding:12px}a{color:inherit}}
 </style></head>
 <body><main>
-<header><div class="tag">LISTFORGE 1.2.1-r1 &nbsp; / &nbsp; OPENWRT · LUCI</div>
+<header><div class="tag">LISTFORGE 1.2.2-r1 &nbsp; / &nbsp; OPENWRT · LUCI</div>
 <h1>Один список из нескольких источников</h1>
 <p>Откройте в LuCI раздел <b>Службы → ListForge · Списки</b>. Здесь можно объединять домены, IP-адреса и сети, убирать лишнее и получать файлы для других приложений.</p>
 <nav><a href="#start">Первый список</a><a href="#auto">Обновления</a><a href="#files">Форматы и Detour</a><a href="#policy">Политики и VPN</a><a href="#small">Память</a><a href="#help">Если что-то пошло не так</a></nav>
@@ -40,6 +40,7 @@
 <tr><td><code>hosts.txt</code><br><code>adblock.txt</code><br><code>dnsmasq.txt</code></td><td>Доменные правила для блокировки. Включайте только для соответствующих приложений.</td></tr>
 </tbody></table>
 <h3>Подключение в Detour</h3>
+<p>Для собственных файлов ListForge можно оставить «Авто». Если выбираете тип вручную, укажите «Домены» для <code>domains.txt</code> и «Адреса» для <code>cidr.txt</code>. Оставьте поле URL пустым.</p>
 <p>Выберите «Домены · TXT» или «Сети и IP · TXT» и нажмите «Копировать путь». Для каждого типа потребуется свой источник «Локальный файл» в Detour. Путь останется прежним при обновлениях.</p>
 <pre>/tmp/listforge/out/list1/current/domains.txt
 /tmp/listforge/out/list1/current/cidr.txt</pre>

@@ -12,7 +12,7 @@ J *policy_order(void){
     struct stat conf,shot;
     if(stat("/etc/config/detour",&conf))return errno==ENOENT?OBJ():NULL;
     char tag[100];
-    snprintf(tag,sizeof tag,"%llu-%lld-%lu-%llu",(U)conf.st_ino,(long long)conf.st_mtime,
+    snprintf(tag,sizeof tag,"2-%llu-%lld-%lu-%llu",(U)conf.st_ino,(long long)conf.st_mtime,
              (unsigned long)conf.st_mtim.tv_nsec,(U)conf.st_size);
     if(!stat(target,&shot)){
         J *old=read_json(target);

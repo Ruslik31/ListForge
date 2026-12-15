@@ -23,7 +23,7 @@ c.foreach(config, 'policy', (p) => {
 });
 c.foreach(config, 'list', (l) => {
     let owner = lookup[l.policy], f = l.file;
-    if (!owner || l.enabled == '0' || l.kind != 'domain' || !f || l.url) return;
+    if (!owner || l.enabled == '0' || (l.kind && l.kind != 'auto' && l.kind != 'domain') || !f || l.url) return;
     if (substr(f, 0, length(root)) != root || substr(f, -length(tail)) != tail) return;
     let id = substr(f,length(root),length(f)-length(root)-length(tail));
     if (match(id, /^[a-z][a-z0-9_]{0,30}$/)) push(owner.lists, id);

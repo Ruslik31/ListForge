@@ -316,6 +316,7 @@ static void mark(const char *file){
 }
 /* A single native update per batch. Only lists already linked in Detour
  * are eligible. Failed imports are retried without redownloading sources. */
+static void check_guard(void);
 static void deliver(void){
     struct stat s;
     if(!detour||access(UPDATE,X_OK)||access(RELAY,F_OK))return;
@@ -328,20 +329,20 @@ static void deliver(void){
     }
     int st=0;pid_t done=-1;
     if(pid>0)do{done=waitpid(pid,&st,0);}while(done<0&&errno==EINTR);
+    /* A batch can replace DNS rules even if a different list failed. */
+    check_guard();
     if(done<=0||!WIFEXITED(st)||WEXITSTATUS(st)){mark(RELAY_ERROR);return;}
     unlink(RELAY);unlink(RELAY_ERROR);
 }
 static void check_guard(void){
 #ifndef LF_TEST
-    struct stat sf,cf;
-    if(access(RUNTIME "/guard.wait",F_OK)&&access(RUNTIME "/guard.dirty",F_OK)&&
-       access(RUNTIME "/guard.error",F_OK)&&
-       (stat(RUNTIME "/guard.state",&sf)||(!stat("/etc/config/detour",&cf)&&sf.st_mtime>cf.st_mtime)))
-        return;
+    int poll=access(RUNTIME "/guard.wait",F_OK)&&access(RUNTIME "/guard.dirty",F_OK)&&
+             access(RUNTIME "/guard.error",F_OK);
+    if(poll&&access(RUNTIME "/guard.state",F_OK))return;
     pid_t pid=fork();
     if(!pid){
         prctl(PR_SET_PDEATHSIG,SIGTERM);alarm(180);
-        execl("/usr/bin/ucode","ucode","/usr/libexec/listforge-guard","update",(char *)NULL);
+        execl("/usr/bin/ucode","ucode","/usr/libexec/listforge-guard",poll?"poll":"update",(char *)NULL);
         _exit(127);
     }
     int st=0;pid_t done=-1;

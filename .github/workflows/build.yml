@@ -35,6 +35,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libjson-c-dev
       - name: Test compiler and service
         run: bash tests/run.sh
+      - name: Test Detour integration inside isolated OpenWrt
+        run: sudo bash tests/openwrt.sh
       - name: Test LuCI in headless Chrome
         run: |
           npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.66.0

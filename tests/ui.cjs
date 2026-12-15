@@ -30,6 +30,16 @@ async function run(browser) {
   if (sheet) await page.addStyleTag({ content: sheet });
   await page.addStyleTag({ content: 'body{margin:0} #maincontent{margin:0;padding:16px;width:100%;max-width:100%;box-sizing:border-box}' });
   await page.evaluate(({ code, state }) => {
+    const arrange = new Function('view','ui','rpc','poll','L',
+      code.replace('return view.extend({', 'return arrange; return view.extend({'))(
+        {}, {}, {declare:()=>()=>{}}, {}, {});
+    for (const [kind, expected] of [[undefined, 'domain'], ['auto','domain'], ['cidr','cidr']]) {
+      const fixture = structuredClone(state);
+      fixture.mapping.links[0].kind = kind;
+      fixture.mapping.links[1].kind = 'auto';
+      const links = arrange(fixture).find(x => x.id === 'video').linked;
+      if (links[0].kind !== expected || links[1].kind !== 'cidr') throw Error('Detour file type mismatch');
+    }
     const view = { extend: v => v }, ui = {}, L = { url: (...parts) => '/' + parts.join('/') };
     const rpc = { declare: def => async () => {
       if (def.method !== 'status') throw Error('Unexpected request');

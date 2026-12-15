@@ -86,6 +86,16 @@ link_list() {
  id=${file#"$storage/out/"}
  id=${id%%/*}
  case "$id" in ''|[!a-z]*|*[!a-z0-9_]*) return 0;;esac
+ [ "${#id}" -le 31 ] || return 0
+ # LuCI omits kind for Auto. Resolve only our two canonical outputs.
+ case "$kind" in
+  ''|auto)
+   case "$file" in
+    "$storage/out/$id/current/domains.txt") kind=domain;;
+    "$storage/out/$id/current/cidr.txt") kind=cidr;;
+    *) return 0;;
+   esac;;
+ esac
  case "$kind" in
   domain) [ "$file" = "$storage/out/$id/current/domains.txt" ] || return 0;;
   cidr) [ "$file" = "$storage/out/$id/current/cidr.txt" ] || return 0;;

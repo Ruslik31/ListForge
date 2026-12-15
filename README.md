@@ -36,7 +36,7 @@
 <a id="install"></a>
 ## Установка на OpenWrt
 
-Релиз **1.2.1-r1** собран с OpenWrt SDK **25.12.5** под musl и пакетный менеджер **apk**. Для установки через `opkg` эти пакеты не подходят. В комплекте нет готовых маршрутов, подписок, конфигураций VPN или личных списков. На чистой установке автоматическая передача в Detour отключена.
+Релиз **1.2.2-r1** собран с OpenWrt SDK **25.12.5** под musl и пакетный менеджер **apk**. Для установки через `opkg` эти пакеты не подходят. В комплекте нет готовых маршрутов, подписок, конфигураций VPN или личных списков. На чистой установке автоматическая передача в Detour отключена.
 
 ### 1. Узнайте архитектуру
 
@@ -56,19 +56,19 @@ grep '^DISTRIB_ARCH=' /etc/openwrt_release
 
 | Значение `/etc/apk/arch` | Пакет ListForge | OpenWrt target |
 | --- | --- | --- |
-| `aarch64_cortex-a53` | [Скачать для Cortex-A53](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-aarch64_cortex-a53-1.2.1-r1.apk) | `mediatek/filogic` |
-| `aarch64_cortex-a72` | [Скачать для Cortex-A72](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-aarch64_cortex-a72-1.2.1-r1.apk) | `bcm27xx/bcm2711` |
-| `arm_cortex-a7_neon-vfpv4` | [Скачать для Cortex-A7](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-arm_cortex-a7_neon-vfpv4-1.2.1-r1.apk) | `ipq40xx/generic` |
-| `mips_24kc` | [Скачать для MIPS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-mips_24kc-1.2.1-r1.apk) | `ath79/generic` |
-| `mipsel_24kc` | [Скачать для MIPSel](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-mipsel_24kc-1.2.1-r1.apk) | `ramips/mt7621` |
-| `x86_64` | [Скачать для x86-64](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/listforge-x86_64-1.2.1-r1.apk) | `x86/64` |
+| `aarch64_cortex-a53` | [Скачать для Cortex-A53](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-aarch64_cortex-a53-1.2.2-r1.apk) | `mediatek/filogic` |
+| `aarch64_cortex-a72` | [Скачать для Cortex-A72](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-aarch64_cortex-a72-1.2.2-r1.apk) | `bcm27xx/bcm2711` |
+| `arm_cortex-a7_neon-vfpv4` | [Скачать для Cortex-A7](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-arm_cortex-a7_neon-vfpv4-1.2.2-r1.apk) | `ipq40xx/generic` |
+| `mips_24kc` | [Скачать для MIPS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-mips_24kc-1.2.2-r1.apk) | `ath79/generic` |
+| `mipsel_24kc` | [Скачать для MIPSel](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-mipsel_24kc-1.2.2-r1.apk) | `ramips/mt7621` |
+| `x86_64` | [Скачать для x86-64](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-x86_64-1.2.2-r1.apk) | `x86/64` |
 
 Ещё два файла общие для всех архитектур.
 
-- [luci-app-listforge-1.2.1-r1.apk](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/luci-app-listforge-1.2.1-r1.apk) — страница LuCI.
-- [SHA256SUMS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/SHA256SUMS) — контрольные суммы.
+- [luci-app-listforge-1.2.2-r1.apk](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/luci-app-listforge-1.2.2-r1.apk) — страница LuCI.
+- [SHA256SUMS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/SHA256SUMS) — контрольные суммы.
 
-Скопируйте эти три файла в `/tmp` роутера, сохранив имена. Подойдёт SCP или другой привычный способ передачи файлов. Для чтения без интернета можно отдельно скачать [руководство в HTML](https://github.com/Ruslik31/ListForge/releases/download/v1.2.1/guide.html) и открыть его на компьютере.
+Скопируйте эти три файла в `/tmp` роутера, сохранив имена. Подойдёт SCP или другой привычный способ передачи файлов. Для чтения без интернета можно отдельно скачать [руководство в HTML](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/guide.html) и открыть его на компьютере.
 
 ### 3. Проверьте и установите
 
@@ -84,8 +84,8 @@ apk add libc libgcc1 libjson-c5 curl ca-bundle rpcd luci-base
 ```sh
 cd /tmp
 arch=$(cat /etc/apk/arch)
-core="listforge-$arch-1.2.1-r1.apk"
-panel="luci-app-listforge-1.2.1-r1.apk"
+core="listforge-$arch-1.2.2-r1.apk"
+panel="luci-app-listforge-1.2.2-r1.apk"
 awk -v a="$core" -v b="$panel" '$2==a || $2==b' SHA256SUMS > listforge-check.sha256
 test "$(wc -l < listforge-check.sha256)" -eq 2 &&
   sha256sum -c listforge-check.sha256 &&
@@ -205,7 +205,7 @@ ubus call listforge status
 ## Подключение к Detour
 
 1. В карточке ListForge откройте **Файлы → Домены · TXT → Копировать путь**.
-2. В нужной политике Detour добавьте источник типа **Домены** и вставьте путь в **Локальный файл**. Если нужны IP, повторите для **Сети и IP · TXT** с типом **Адреса**.
+2. В нужной политике Detour добавьте источник и вставьте путь в **Локальный файл**. Если нужны IP, повторите для **Сети и IP · TXT**. Для обоих файлов можно оставить **Авто**. При ручном выборе укажите **Домены** для `domains.txt` и **Адреса** для `cidr.txt`.
 3. Оставьте поле URL у каждого такого источника пустым. Сохраните и проверьте настройки Detour. Сначала удобно подключить одну тестовую политику.
 4. В **ListForge → Настройки** включите **Передавать изменения в подключённые списки Detour**. Последующие изменения передаются штатному импортёру после завершения группы сборок. При ошибке сервис повторит попытку через пять минут.
 
@@ -266,7 +266,7 @@ free
 
 ### Обновление и удаление
 
-При обновлении сохраните `/etc/listforge/` и старые APK. Установите новую пару из одного релиза по инструкции выше, предварительно просмотрев план. При обновлении сервиса он перезапускается. Обновление панели перечитывает rpcd. Для перехода с 1.2.0-r1 на новый поиск в 1.2.1-r1 достаточно обновить только `luci-app-listforge`.
+При обновлении сохраните `/etc/listforge/` и старые APK. Установите новую пару из одного релиза по инструкции выше, предварительно просмотрев план. При обновлении сервиса он перезапускается. Обновление панели перечитывает rpcd. Для перехода с 1.2.0-r1 на новый поиск в 1.2.2-r1 достаточно обновить только `luci-app-listforge`.
 
 Перед удалением отключите **Только через VPN** в защищённых списках, дождитесь применения и уберите пути из приложений, которые их используют. Посмотрите план и лишь затем удалите пакеты.
 

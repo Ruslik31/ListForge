@@ -49,7 +49,10 @@ function arrange(state) {
 			if (!item) { native.push(link); continue; }
 			item.order = Math.min(item.order, p.pos);
 			if (!item.policies.includes(p)) item.policies.push(p);
-			item.linked.push(link);
+			// Detour stores Auto as either an absent kind or "auto".
+			const kind = !link.kind || link.kind === 'auto' ?
+				(link.file.endsWith('/domains.txt') ? 'domain' : link.file.endsWith('/cidr.txt') ? 'cidr' : '') : link.kind;
+			item.linked.push(Object.assign({}, link, { kind }));
 		}
 		if (native.length) items.push({ id: p.key, name: p.label, native, policies: [p], order: p.pos });
 	}
