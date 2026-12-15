@@ -1,0 +1,15 @@
+{
+  "admin/services/listforge": {
+    "title": "ListForge · Списки",
+    "order": 11,
+    "action": {
+      "type": "view",
+      "path": "listforge"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-listforge"
+      ]
+    }
+  }
+}

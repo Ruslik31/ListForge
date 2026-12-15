@@ -1,0 +1,7 @@
+# Target, package architecture, SHA-256 and SDK archive from downloads.openwrt.org/releases/25.12.5/targets
+mediatek/filogic	aarch64_cortex-a53	ff4a38a397caa2cfe1c39e18f84ddede14878221b3593c3f2c4cfe24e3ec4c25	openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+x86/64	x86_64	0c8df0151a1e88feb7c03d694d61f6a18d51872815b7c811d76e2b77504d5e9c	openwrt-sdk-25.12.5-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+ath79/generic	mips_24kc	bc4307ae2065c0c0b7c84627356e9f3d368a5a803c81552fcb77aa034a843f5a	openwrt-sdk-25.12.5-ath79-generic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+ramips/mt7621	mipsel_24kc	9962084f4131610e90e48bc864c6ceade0b238f15f335de5f672910532b20e9c	openwrt-sdk-25.12.5-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+bcm27xx/bcm2711	aarch64_cortex-a72	84c1d213becdb10d138729fa3542729d794f234d54a316c375e82e9ed6c9e83e	openwrt-sdk-25.12.5-bcm27xx-bcm2711_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+ipq40xx/generic	arm_cortex-a7_neon-vfpv4	af3d15643f8459335b1c98dc97dd47897d2d8e825a990a161b16b43de2281515	openwrt-sdk-25.12.5-ipq40xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst

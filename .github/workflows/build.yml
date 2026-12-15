@@ -1,0 +1,104 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      arches: ${{ steps.matrix.outputs.arches }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check version and read package architectures
+        id: matrix
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]]
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            [[ $GITHUB_REF_NAME == "v${version%-r*}" ]]
+            test -s "docs/releases/$GITHUB_REF_NAME.md"
+          fi
+          echo "arches=$(awk '!/^#/ && NF {print $2}' ci/targets.tsv | jq -Rsc 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjson-c-dev
+      - name: Test compiler and service
+        run: bash tests/run.sh
+      - name: Test LuCI in headless Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/ui.cjs
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(needs.test.outputs.arches) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fakeroot cmake zstd
+      - name: Verify SDK, cross-compile and inspect both APKs
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash ci/build.sh "$ARCH" dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-${{ matrix.arch }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: apk-*
+          path: artifacts
+      - name: Collect one service per architecture and one universal LuCI app
+        run: |
+          version=$(cat VERSION)
+          mkdir dist
+          while read -r target arch rest; do
+            [[ -z "$target" || "$target" == \#* ]] && continue
+            cp "artifacts/apk-$arch/listforge-$arch-$version.apk" dist/
+          done < ci/targets.tsv
+          cp "artifacts/apk-aarch64_cortex-a53/luci-app-listforge-$version.apk" guide.html dist/
+          cd dist
+          sha256sum *.apk guide.html > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish tagged GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ListForge $GITHUB_REF_NAME · OpenWrt 25.12" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            dist/*.apk dist/SHA256SUMS dist/guide.html

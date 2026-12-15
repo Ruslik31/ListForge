@@ -1,0 +1,9 @@
+#!/bin/sh
+[ -z "$IPKG_INSTROOT" ] || exit 0
+/etc/init.d/listforge disable
+/etc/init.d/listforge enable
+if /etc/init.d/listforge running >/dev/null 2>&1; then
+    /etc/init.d/listforge restart
+else
+    /etc/init.d/listforge start
+fi

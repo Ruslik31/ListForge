@@ -1,0 +1,24 @@
+{
+  "luci-app-listforge": {
+    "description": "ListForge • Manage lists and source URLs",
+    "read": {
+      "ubus": {
+        "listforge": [
+          "status"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "listforge": [
+          "get",
+          "save",
+          "remove",
+          "build",
+          "chunk",
+          "settings"
+        ]
+      }
+    }
+  }
+}

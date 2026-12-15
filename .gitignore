@@ -1,0 +1,14 @@
+/dist/
+/build/
+node_modules/
+__pycache__/
+*.pyc
+*.apk
+*.tar.*
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

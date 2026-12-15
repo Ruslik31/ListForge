@@ -1,0 +1,144 @@
+#!/usr/bin/ucode
+// Optional protection for designated domains. Detour owns routing. This table
+// can only drop packets. It never sets marks, changes routes or opens ports.
+'use strict';
+import * as fs from 'fs';
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+
+const state = '/tmp/listforge-state/';
+const dnsfile = '/00-listforge-guard.conf';
+const tab = 'inet listforge_guard';
+const preview = ARGV[0] == 'preview';
+const boot = ARGV[0] == 'boot' || (preview && ARGV[3] == 'boot');
+const config = preview ? ARGV[1] : 'detour';
+const base = preview ? ARGV[2] : '/etc/listforge';
+const names = {}, status = {}, dirs = [];
+const nft = [
+    'add table ' + tab,
+    'add chain ' + tab + ' protect { type filter hook postrouting priority 89; policy accept; }',
+    'flush chain ' + tab + ' protect'
+];
+const dns = [], closed = [];
+let waiting = false, fault = false, count = 0;
+function list(v) { return type(v) == 'array' ? v : v ? [v] : []; }
+function read(path) { return json(fs.readfile(path) || '{}'); }
+function write(path, data) {
+    let tmp = replace(path, /\/([^/]+)$/, '/.$1.new');
+    if (fs.writefile(tmp, data) != length(data) || !fs.rename(tmp,path))
+        die('ListForge: cannot write ' + path + '\n');
+}
+function command(s) { return system(s + ' >/dev/null 2>&1') == 0; }
+for (let file in fs.glob(base + '/lists/*.json')) {
+    let v = read(file);
+    if (!v.protect) continue;
+    if (!match(v.id, /^[a-z][a-z0-9_]{0,30}$/)) exit(2);
+    let hosts = [];
+    for (let h in split(trim(v.protect), /\s+/)) {
+        h = lc(h);
+        if (!match(h, /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/) || length(h) > 253) exit(3);
+        if (index(hosts,h) < 0) push(hosts,h);
+    }
+    if (length(hosts)) { names[v.id] = hosts; count++; }
+}
+if (!count && !preview && !fs.stat(state + 'guard.state') && !fs.stat(state + 'guard.dirty')) exit(0);
+
+let c = cursor('/etc/config', state + 'committed');
+let storage = preview ? '/tmp/listforge' : (read(base + '/storage.json').storage || '/tmp/listforge');
+let connected = {};
+c.foreach('dhcp','dnsmasq', (s) => {
+    let d = split(s.confdir || ('/tmp/dnsmasq.' + s['.name'] + '.d'), ',')[0];
+    if (match(d, /^\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/) && index(dirs,d)<0) push(dirs,d);
+});
+c.foreach(config, 'list', (l) => {
+    if (l.enabled == '0' || l.kind != 'domain' || l.url) return;
+    for (let id in names)
+        if (l.file == storage + '/out/' + id + '/current/domains.txt') connected[id] = l.policy;
+});
+let live = {};
+if (!boot && count) {
+    try {
+        let bus = connect();
+        if (bus) live = bus.call('detour','status',{}) || {};
+    } catch (e) {}
+}
+let used = {};
+for (let key,hosts in names) {
+    let section = connected[key];
+    let p = section ? c.get_all(config,section) : null;
+    let id = int(p?.id || 0);
+    let devs = [], ready = false;
+    let active = filter(live.policies || [], (v) => v.id == id && v.enabled && !v.direct && v.on_down == 'block')[0];
+    let valid = id > 0 && id < 255 && p?.enabled != '0' && p?.on_down == 'block' &&
+                c.get(config,'main','enabled') != '0';
+    for (let ex in list(p?.exit)) {
+        let dev = c.get(config,ex,'device');
+        if (!dev || !match(dev, /^[a-zA-Z0-9_.-]{1,15}$/) || c.get(config,ex,'enabled') == '0') continue;
+        push(devs, '"' + dev + '"');
+        if (!valid || active?.active != ex) continue;
+        for (let e in live.exits || [])
+            if (e.name == ex && e.device == dev && e.enabled && e.up && e.healthy && e.last_ok > 0 &&
+                command('nft -t list set inet detour dom4_p' + id) &&
+                command('nft -t list chain inet detour ks' + int(e.id)) &&
+                command('ip link show dev ' + dev)) ready = true;
+    }
+    if (id > 0 && id < 255 && !used[id]) {
+        used[id] = true;
+        let allow = ready ? ' oifname != { ' + join(', ',devs) + ' }' : '';
+        for (let af in [4,6]) {
+            let setname = 'guard' + af + '_' + id, proto = af == 4 ? 'ip' : 'ip6';
+            push(nft, 'add set ' + tab + ' ' + setname + ' { type ipv' + af + '_addr; flags timeout; timeout 24h; size 4096; }');
+            let suffix = (af == 4 ? allow : '') + ' counter drop';
+            let rule = 'add rule ' + tab + ' protect ' + proto + ' daddr ';
+            push(nft, rule + '@' + setname + suffix);
+            for (let dst in list(p.dst)) {
+                if (!match(dst, /^[0-9a-fA-F.:]+(\/[0-9]{1,3})?$/)) continue;
+                if ((index(dst,':') >= 0) == (af == 6)) push(nft, rule + dst + suffix);
+            }
+        }
+    }
+    for (let h in hosts) {
+        push(closed, 'address=/' + h + '/');
+        if (!ready) { push(dns, 'address=/' + h + '/'); continue; }
+        // dnsmasq uses the FIRST equal nftset entry. Put both sets on that line.
+        push(dns, sprintf('nftset=/%s/4#inet#listforge_guard#guard4_%d,4#inet#detour#dom4_p%d,6#inet#listforge_guard#guard6_%d,6#inet#detour#dom6_p%d',h,id,id,id,id));
+        push(dns, 'address=/' + h + '/100::');
+    }
+    status[key] = ready ? 'vpn' : valid && length(devs) ? 'waiting' : 'unlinked';
+    if (!ready) waiting = true;
+}
+let rules = count ? join('\n',nft) + '\n' : '';
+let body = count ? join('\n',dns) + '\n' : '';
+if (preview) { print(sprintf('%J',{ rules, body, status, dirs })); exit(0); }
+if (count) {
+    write(state + 'guard.nft',rules);
+    if (!command('nft -f ' + state + 'guard.nft')) {
+        body = join('\n',closed) + '\n';
+        fault = waiting = true;
+    }
+}
+if (!length(dirs) && count) fault = true;
+let changed = false;
+for (let d in dirs) {
+    if (!fs.stat(d)) fs.mkdir(d,0755);
+    let path = d + dnsfile;
+    if ((fs.readfile(path) || '') == body) continue;
+    if (length(body)) write(path,body);
+    else if (!fs.unlink(path)) fault = true;
+    changed = true;
+}
+if (!boot && (changed || fs.stat(state + 'guard.restart'))) {
+    write(state + 'guard.restart','1');
+    if (command('/usr/libexec/detour/dnsmasq-restart')) fs.unlink(state + 'guard.restart');
+    else fault = true;
+}
+if (!count && !fault) {
+    if (command('nft -t list table ' + tab) && !command('nft delete table ' + tab)) exit(4);
+    fs.unlink(state + 'guard.nft');
+    fs.unlink(state + 'guard.state');
+}
+else write(state + 'guard.state',sprintf('%J',status));
+if (waiting || fault) write(state + 'guard.wait','1');
+else fs.unlink(state + 'guard.wait');
+if (fault) exit(5);
+fs.unlink(state + 'guard.dirty');

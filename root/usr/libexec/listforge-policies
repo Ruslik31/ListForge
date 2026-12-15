@@ -1,0 +1,31 @@
+#!/usr/bin/ucode
+// Read only the saved policy order, explicit names and local domain links.
+// No exit settings, URLs or credentials are passed to ListForge.
+import { cursor } from 'uci';
+let config = ARGV[0] || 'detour';
+let c = cursor('/etc/config', '/tmp/listforge-state/committed');
+if (!c.load(config)) exit(2);
+let base = ARGV[1] || '/tmp/listforge';
+let root = base + '/out/', tail = '/current/domains.txt';
+let policies = [], lookup = {};
+c.foreach(config, 'policy', (p) => {
+    if (p.enabled == '0' || p.ads == '1') return;
+    let domains = [];
+    let records = type(p.domain) == 'array' ? p.domain : [p.domain];
+    for (let d in records) {
+        if (type(d) != 'string') continue;
+        d = lc(replace(replace(d, /^\*?\./, ''), /\.$/, ''));
+        if (length(d) <= 253 && match(d, /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/)) push(domains, d);
+    }
+    let item = { lists: [], domains };
+    lookup[p['.name']] = item;
+    push(policies, item);
+});
+c.foreach(config, 'list', (l) => {
+    let owner = lookup[l.policy], f = l.file;
+    if (!owner || l.enabled == '0' || l.kind != 'domain' || !f || l.url) return;
+    if (substr(f, 0, length(root)) != root || substr(f, -length(tail)) != tail) return;
+    let id = substr(f,length(root),length(f)-length(root)-length(tail));
+    if (match(id, /^[a-z][a-z0-9_]{0,30}$/)) push(owner.lists, id);
+});
+print(sprintf('%J', { policies }));

@@ -1,0 +1,125 @@
+#!/bin/sh
+# Optional bridge. Detour owns routing and must already have an enabled
+# local list. Only the native importer applies its own lists.
+set -f
+umask 077
+cfg=/etc/listforge
+state=/tmp/listforge-state
+out=/tmp/detour/lists
+snap=/etc/detour/lists
+update=/usr/libexec/detour/lists-update
+cache=$cfg/cache
+mode=$1
+case "$mode" in restore|sync) ;; *) exit 2;; esac
+[ -x "$update" ] && [ -f /etc/config/detour ] || exit 0
+pref=$cfg/storage.json
+[ "$(jsonfilter -i "$pref" -e '@.detour' 2>/dev/null)" = true ] || exit 0
+storage=$(jsonfilter -i "$pref" -e '@.storage')
+reserve=$(jsonfilter -i "$pref" -e '@.reserve')
+case "$storage" in /tmp/listforge|/mnt/*/listforge) ;; *) exit 1;; esac
+case "$reserve" in ''|*[!0-9]*) exit 1;;esac
+. /lib/functions.sh
+[ -z "$(uci -q changes detour)" ] || exit 1
+config_load detour || exit 1
+config_get_bool active main enabled 1
+[ "$active" = 1 ] || exit 0
+[ "$mode" != restore ] || [ -d "$cache" ] || exit 0
+mkdir -p "$state" "$out" || exit 1
+keys=''
+problem=0
+# Keep only the active version for big local inputs above Detour's native
+# snapshot threshold. Cache up to 4 MiB compressed, with 16 MiB flash free.
+remember() {
+ local name="$1" key="$2" src="$out/$1.data" hash size meta old used free
+ [ -s "$src" ] || return 1
+ if [ -s "$snap/$name.snap" ] || [ -s "$snap/$name.snap.gz" ];then
+  rm -f "$cache/$name.meta" "$cache/$name.gz"
+  return 0
+ fi
+ mkdir -p "$cache" || return 1
+ [ ! -L "$cache" ] || return 1
+ size=$(wc -c < "$src")
+ [ "$size" -gt 0 ] && [ "$size" -le 8388608 ] || return 1
+ hash=$(sha256sum < "$src" | cut -d' ' -f1)
+ meta="$key $size $hash"
+ if [ -s "$cache/$name.gz" ] && [ "$(cat "$cache/$name.meta" 2>/dev/null)" = "$meta" ];then return 0;fi
+ free=$(df -k "$cfg" | awk 'END{ print $4 }')
+ [ "$free" -ge 20480 ] || return 1
+ used=$(du -sk "$cache"|cut -f1)
+ old=0
+ if [ -s "$cache/$name.gz" ];then old=$(du -k "$cache/$name.gz" | cut -f1);fi
+ # Do not let a compressibility surprise exhaust flash.
+ (ulimit -f 8192;gzip -c "$src" > "$cache/$name.part") || { rm -f "$cache/$name.part";return 1; }
+ if [ $((used-old+$(du -k "$cache/$name.part" | cut -f1)+4)) -gt 4096 ];then rm -f "$cache/$name.part";return 1;fi
+ echo "$meta" > "$cache/$name.new" && mv -f "$cache/$name.part" "$cache/$name.gz" && mv -f "$cache/$name.new" "$cache/$name.meta"
+}
+recover() {
+ local name="$1" key="$2" type="$3" meta size hash avail temp
+ [ -s "$cache/$name.meta" ] && [ -s "$cache/$name.gz" ] || return 0
+ [ ! -s "$out/$name.data" ] && [ ! -s "$snap/$name.snap" ] && [ ! -s "$snap/$name.snap.gz" ] || return 0
+ read -r meta size hash < "$cache/$name.meta" || return 1
+ [ "$meta" = "$key" ] || return 0
+ case "$size" in ''|*[!0-9]*) return 1;;esac
+ [ "$size" -gt 0 ] && [ "$size" -le 8388608 ] || return 1
+ avail=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
+ [ "$avail" -gt $((reserve*1024+size/1024+2048)) ] || return 1
+ temp="$out/.lf-$name.part"
+ if (ulimit -f 16384;gzip -dc "$cache/$name.gz" > "$temp") && [ "$(wc -c < "$temp")" = "$size" ] && [ "$(sha256sum < "$temp"|cut -d' ' -f1)" = "$hash" ];then
+  echo "$type" > "$out/$name.kind" && mv -f "$temp" "$out/$name.data" && return 0
+ fi
+ rm -f "$temp"
+ return 1
+}
+link_list() {
+ local name="$1" en file pol typ urls id kind key hash old
+ case "$name" in ''|*[!a-zA-Z0-9_]*) return 0;;esac
+ config_get_bool en "$name" enabled 1
+ [ "$en" = 1 ] || return 0
+ config_get file "$name" file
+ config_get urls "$name" url
+ [ -z "$urls" ] || return 0
+ config_get pol "$name" policy
+ case "$pol" in ''|*[!a-zA-Z0-9_]*) return 0;;esac
+ config_get typ "$pol" TYPE
+ [ "$typ" = policy ] || return 0
+ config_get kind "$name" kind
+ id=${file#"$storage/out/"}
+ id=${id%%/*}
+ case "$id" in ''|[!a-z]*|*[!a-z0-9_]*) return 0;;esac
+ case "$kind" in
+  domain) [ "$file" = "$storage/out/$id/current/domains.txt" ] || return 0;;
+  cidr) [ "$file" = "$storage/out/$id/current/cidr.txt" ] || return 0;;
+  *)return 0;;
+ esac
+ [ "$(jsonfilter -i "$cfg/lists/$id.json" -e '@.enabled' 2>/dev/null)" = true ] || return 0
+ key=$(printf '%s\n' "$pol|$file|$kind" |sha256sum|cut -d' ' -f1)
+ if [ "$mode" = restore ];then
+  recover "$name" "$key" "$kind" || problem=1
+  return 0
+ fi
+ [ -s "$file" ] || { problem=1;return 0; }
+ hash=$(sha256sum < "$file" |cut -d' ' -f1)
+ [ -n "$hash" ] || { problem=1;return 0; }
+ old=$(cat "$state/seen.$name" 2>/dev/null)
+ if [ "$old" != "$key $hash" ] || [ ! -s "$out/$name.data" ] || [ "$(jsonfilter -i "$out/$name.status" -e '@.ok' 2>/dev/null)" != true ];then
+  echo "$key $hash" > "$state/send.$name" || { problem=1;return 0; }
+  keys="$keys $name"
+ fi
+ return 0
+}
+config_foreach link_list list
+if [ "$mode" = sync ] && [ -n "$keys" ];then
+ [ -z "$(uci -q changes detour)" ] || exit 1
+ "$update" $keys || exit 1
+ rm -f "$state/cache.warning"
+ for name in $keys;do
+  if [ "$(jsonfilter -i "$out/$name.status" -e '@.ok' 2>/dev/null)" != true ];then problem=1;continue;fi
+  key=$(cut -d' ' -f1 "$state/send.$name")
+  if ! remember "$name" "$key";then
+   logger -t listforge "No space for optional boot cache of $name"
+   touch "$state/cache.warning"
+  fi
+  mv -f "$state/send.$name" "$state/seen.$name" || problem=1
+ done
+fi
+exit "$problem"
