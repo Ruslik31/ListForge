@@ -28,6 +28,14 @@ def tick():sp.run([binary,'tick'],timeout=20,check=True)
 def stat(id):
     return next(x for x in call('status')['items'] if x['id']==id)
 def read(id):return call('chunk',id=id,format='plain',offset=0)
+# The offline example from the README must work without any external sources.
+example=cfg('video',compact=False,manual='video.example.org\ncdn.example.org\nVIDEO.example.org\n192.0.2.0/24\n2001:db8::1')
+assert save(example)['ok']
+tick()
+assert set(read('video')['data'].splitlines())=={'video.example.org','cdn.example.org','192.0.2.0/24','2001:db8::1'}
+assert stat('video')['count']==4
+assert call('remove',id='video')['ok']
+print('OK: offline README example')
 a=cfg('base',urls=url,interval=5)
 b=cfg('omit',manual='ad.example\n192.0.2.128/25')
 c=cfg('all',refs=['base'],subtract=['omit'],manual='2001:db8::1\n||custom.example^\ncdn.custom.example',formats=['ipv4','ipv6','hosts','dnsmasq','adblock','clash','singbox','geosite'])
