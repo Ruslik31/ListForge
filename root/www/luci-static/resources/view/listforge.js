@@ -279,13 +279,17 @@ function openFiles(item, storage, state) {
 		try { await download(item.id, select.value, progress, () => !progress.isConnected || id !== request); }
 		finally { select.disabled = false; }
 	}, 'cbi-button-positive', err);
+	const pathRow = row([path, copy]);
 	async function refresh() {
 		const id = ++request, fmt = select.value;
-		path.value = storage + '/out/' + item.id + '/current/' + fileName(fmt);
+		const virtual = fmt === 'plain' && item.plainVirtual;
+		pathRow.style.display = virtual ? 'none' : '';
+		path.value = virtual ? '' : storage + '/out/' + item.id + '/current/' + fileName(fmt);
 		err.replaceChildren(); info.textContent = ''; progress.textContent = '';
 		preview.textContent = 'Чтение…';
 		const connected = (item.linked || []).some(l => l.file === path.value);
-			hint.textContent = connected ? 'Этот файл уже подключён к Detour.' :
+		hint.textContent = virtual ? 'Общий TXT собирается при скачивании. Если нужен постоянный путь, включите «Хранить общий TXT на роутере» в форматах файлов.' :
+			connected ? 'Этот файл уже подключён к Detour.' :
 			item.linked && item.linked.length && fmt === 'plain' ? 'Здесь весь список. Detour получает подключённые домены и сети отдельно.' :
 			fmt === 'domains' || fmt === 'cidr'
 			? 'В Detour добавьте список типа «' + (fmt === 'domains' ? 'Домены' : 'Адреса') + '» и вставьте путь в «Локальный файл». Обновление списка в Detour настраивается отдельно.'
@@ -299,7 +303,7 @@ function openFiles(item, storage, state) {
 	}
 	select.addEventListener('change', refresh);
 	ui.showModal(['Файлы · ' + item.name], [div('lf-dialog', [
-		field('Формат', select), hint, row([path, copy]), info, preview, progress, err,
+		field('Формат', select), hint, pathRow, info, preview, progress, err,
 		div('lf-row lf-footer right', [button('Закрыть', () => { request++; ui.hideModal(); }), save])
 	])]);
 	refresh();
@@ -362,7 +366,11 @@ function editConfig(item, state, refresh) {
 		refRows.appendChild(op);
 	});
 	const outputs = [], options = el('div', { 'class': 'lf-grid' });
+	const linked = item && arrange(state).find(i => !i.native && i.id === item.id && i.linked.length);
+	const usesPlain = !!(linked && linked.linked.some(l => l.file.endsWith('/plain.txt')));
+	const keepPlain = choice('Хранить общий TXT на роутере', usesPlain || !cfg.lazyPlain, usesPlain);
 	Object.keys(formats).forEach(function(key) {
+		if (key === 'plain') return;
 		const fixed = baseFormats.includes(key);
 		const node = choice(formats[key], fixed || (cfg.formats || []).includes(key), fixed);
 		if (!fixed) outputs.push({ key: key, node: node.firstChild });
@@ -380,7 +388,6 @@ function editConfig(item, state, refresh) {
 	interval.addEventListener('input', updateSchedule);
 	updateSchedule();
 	const selected = key => refs.filter(r => r.node.value === key).map(r => r.id);
-	const linked = item && arrange(state).find(i => !i.native && i.id === item.id && i.linked.length);
 	const inputs = [
 		field('Название', name),
 		group('Состав списка', [
@@ -406,7 +413,8 @@ function editConfig(item, state, refresh) {
 			compact, small('Включите, если достаточно родительских записей. Например, example.org уже охватывает cdn.example.org.')
 		], false),
 		group('Форматы файлов', [
-			small('Три текстовых файла создаются всегда. Включайте только нужные дополнительные форматы, каждый занимает место.'),
+			keepPlain, small(usesPlain ? 'Файл plain.txt подключён в Detour.' :
+				'Снимите галочку для экономии памяти. Смешанный список можно будет скачать, но постоянного пути к plain.txt у него не будет. Отдельные TXT доменов и сетей останутся.'),
 			options, small('Hosts, Adblock и dnsmasq создают блокирующие правила для доменов. Для маршрутизации Detour выбирайте отдельные TXT с доменами и сетями.')
 		], false),
 		schedule,
@@ -422,6 +430,7 @@ function editConfig(item, state, refresh) {
 			id: key, name: name.value.trim() || key, enabled: enabled.firstChild.checked,
 			manual: manual.value.trim(), urls: urls.value.trim(), exclude: exclude.value.trim(),
 			refs: selected('refs'), subtract: selected('subtract'), compact: compact.firstChild.checked,
+			lazyPlain: !keepPlain.firstChild.checked,
 			priority: priority.value || '',
 			protect: protect.value.trim().toLowerCase(),
 			min: integer(min, 'Минимум записей'), interval: integer(interval, 'Период обновления'),

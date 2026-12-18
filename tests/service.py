@@ -36,6 +36,42 @@ assert set(read('video')['data'].splitlines())=={'video.example.org','cdn.exampl
 assert stat('video')['count']==4
 assert call('remove',id='video')['ok']
 print('OK: offline README example')
+# Mixed outputs may be streamed instead of keeping a second copy in tmpfs.
+names=''.join('sample%04d.example\n'%i for i in range(980))
+ips='192.0.2.0/24\n2001:db8::1\n'
+mixed=cfg('mixed',manual=names+ips,compact=False)
+plain=Path('data/out/mixed/current/plain.txt')
+assert save(mixed)['ok'];tick()
+assert plain.read_text()==names+ips
+assert 'error' in save({**mixed,'lazyPlain':'yes'})
+assert save({**mixed,'lazyPlain':True})['ok'];tick()
+assert not plain.exists() and stat('mixed')['plainVirtual']
+assert stat('mixed')['bytes']==len(names+ips)
+def page(offset):
+    return call('chunk',id='mixed',format='plain',offset=offset)
+one=page(0);two=page(one['next'])
+assert not one['eof'] and two['eof'] and one['version']==two['version']
+assert one['data']+two['data']==names+ips
+assert page(len(names)-3)['data']==names[-3:]+ips
+assert page(len(names))['data']==ips and page(len(names)+2)['data']==ips[2:]
+assert page(len(names+ips))['eof'] and 'error' in page(len(names+ips)+1)
+assert not plain.exists()
+assert save(cfg('inc',refs=['mixed']))['ok']
+assert save(cfg('sub',manual='sample0001.example\nunique.example\n192.0.2.1',subtract=['mixed']))['ok']
+tick()
+assert read('sub')['data']=='unique.example\n'
+assert read('inc')['data']==one['data']
+assert save({**mixed,'lazyPlain':True,'manual':'another.example\n'+ips})['ok'];tick()
+assert read('inc')['data']=='another.example\n'+ips
+assert save({**mixed,'min':5000})['ok'];tick()
+assert stat('mixed')['error'] and stat('mixed')['plainVirtual']
+assert page(0)['data']=='another.example\n'+ips
+assert save(mixed)['ok'];tick()
+assert plain.read_text()==names+ips and not stat('mixed')['plainVirtual']
+assert save({**mixed,'lazyPlain':True,'manual':'solo.example'})['ok'];tick()
+assert plain.is_symlink() and plain.read_text()=='solo.example\n'
+for k in ('inc','sub','mixed'): assert call('remove',id=k)['ok']
+print('OK: mixed virtual TXT, offsets, references, failed rebuild, file compatibility')
 a=cfg('base',urls=url,interval=5)
 b=cfg('omit',manual='ad.example\n192.0.2.128/25')
 c=cfg('all',refs=['base'],subtract=['omit'],manual='2001:db8::1\n||custom.example^\ncdn.custom.example',formats=['ipv4','ipv6','hosts','dnsmasq','adblock','clash','singbox','geosite'])

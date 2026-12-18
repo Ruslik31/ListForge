@@ -62,6 +62,8 @@ static int validate(J *c){
     for(int i=0;i<5;i++)if(!clean_string(GET(c,ss[i])))return fail("Проверьте текстовые поля");
     if(!valid_id(STR(c,"id"))||!strlen(STR(c,"name"))||strlen(STR(c,"name"))>200)
         return fail("Неверный код или название");
+    if(GET(c,"lazyPlain")&&!IS(GET(c,"lazyPlain"),boolean))
+        return fail("Проверьте настройку общего TXT");
     const char *priority=STR(c,"priority");
     if(GET(c,"priority")&&(!clean_string(GET(c,"priority"))||
        (*priority&&strcmp(priority,"profile")&&strcmp(priority,"fallback"))))
@@ -280,6 +282,8 @@ static J *status(void){
         PUT(s,"ready",JB(ready));
         /* A rejected rebuild can leave an older set of exports in place. */
         if(ready){
+            path(p,"%s/out/%s/%s/plain.txt",storage,id,ver);
+            PUT(s,"plainVirtual",JB(access(p,F_OK)<0 && errno==ENOENT));
             J *files=json_object_new_array();
             for(int k=3;k<NFMT;k++){
                 path(p,"%s/out/%s/%s/%s.%s",storage,id,ver,fmts[k],ext(k));
@@ -301,13 +305,34 @@ static J *chunk(J *a){
     const char *id=STR(a,"id");int k=fmt_index(STR(a,"format"));int64_t offset=NUM(a,"offset");
     char p[PATHBUF],ver[33],buf[16384];
     if(k<0||offset<0||offset>512*1024*1024||!location(storage)||!version(id,ver))return NULL;
-    path(p,"%s/out/%s/%s/%s.%s",storage,id,ver,fmts[k],ext(k));
-    int fd=open(p,O_RDONLY|O_CLOEXEC);if(fd<0)return NULL;
-    struct stat st;ssize_t n=pread(fd,buf,sizeof buf,offset);
-    int bad=fstat(fd,&st);close(fd);
-    if(n<0||bad||offset>st.st_size)return NULL;
+    /* A combined TXT is always domains followed by addresses. Read the
+     * published pair in one bounded buffer, including a split at any byte. */
+    int first=k?k:1,last=k?k:2;
+    size_t n=0;
+    int64_t total=0;
+    for(int part=first;part<=last;part++){
+        path(p,"%s/out/%s/%s/%s.%s",storage,id,ver,fmts[part],ext(part));
+        int fd=open(p,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        if(fd<0)return NULL;
+        struct stat st;
+        if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||st.st_size>512*1024*1024){
+            close(fd);return NULL;
+        }
+        int64_t pos=offset+(int64_t)n-total;
+        total+=st.st_size;
+        while(n<sizeof buf && pos>=0 && pos<st.st_size){
+            size_t need=sizeof buf-n;
+            if((int64_t)need>st.st_size-pos)need=(size_t)(st.st_size-pos);
+            ssize_t got=pread(fd,buf+n,need,(off_t)pos);
+            if(got<0&&errno==EINTR)continue;
+            if(got<=0){close(fd);return NULL;}
+            n+=(size_t)got;pos+=got;
+        }
+        close(fd);
+    }
+    if(offset>total)return NULL;
     J *r=OBJ();PUT(r,"data",json_object_new_string_len(buf,(int)n));
-    PUT(r,"next",JI(offset+n));PUT(r,"eof",JB(offset+n>=st.st_size));PUT(r,"version",JS(ver));return r;
+    PUT(r,"next",JI(offset+n));PUT(r,"eof",JB(offset+(int64_t)n>=total));PUT(r,"version",JS(ver));return r;
 }
 
 static void mark(const char *file){

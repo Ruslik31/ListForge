@@ -106,10 +106,15 @@ static int inputs(J *cfg){
             char p[PATHBUF];
             const char *id=strval(ITEM(refs,i));
             if(!valid_id(id))return fail("Некорректная ссылка");
-            path(p,"%s/out/%s/current/plain.txt",storage,id);
-            FILE *f=fopen(p,"r");
-            if(!f)return fail("Нет результата у %s",id);
-            int rc=lines(f,3);fclose(f);if(rc)return rc;
+            /* Pin one generation, even when a mixed TXT is not stored. */
+            char ver[33];
+            if(!version(id,ver))return fail("Нет результата у %s",id);
+            for(int k=1;k<=2;k++){
+                path(p,"%s/out/%s/%s/%s.txt",storage,id,ver,fmts[k]);
+                FILE *f=fopen(p,"r");
+                if(!f)return fail("Нет результата у %s",id);
+                int rc=lines(f,3);fclose(f);if(rc)return rc;
+            }
         }
     }
     negative=0;
@@ -187,7 +192,7 @@ static int start_files(J *cfg){
     }
     return put(8,"payload:\n")||put(9,"{\"version\":1,\"rules\":[{");
 }
-static int finish_files(void){
+static int finish_files(int lazy_plain){
     if(put(9,"]}]}\n"))return -1;
     for(int k=1;k<NFMT;k++)if(fp[k]){
         if(fclose(fp[k]))return fail("Не удалось записать %s",fmts[k]);
@@ -196,7 +201,7 @@ static int finish_files(void){
     char p[PATHBUF];outpath(p,dest,0);
     if(!count[0]||!(count[1]+count[2])){
         if(symlink(count[0]?"domains.txt":"cidr.txt",p))return fail("Для хранения нужна ФС с поддержкой символьных ссылок");
-    }else{
+    }else if(!lazy_plain){
         FILE *mix=fopen(p,"wb");
         if(!mix)return fail("Ошибка создания TXT");
         for(int k=1;k<=2;k++){
@@ -258,7 +263,7 @@ int build(J *cfg,J *st,J *policy,J *earlier){
     if(lf_finish(output))return *why?-1:fail("%s",lf_error());
     U n=count[0]+count[1]+count[2];
     if(!n||n<(U)NUM(cfg,"min"))return fail("После обработки %llu записей, минимум %lld",n,(long long)NUM(cfg,"min"));
-    if(finish_files())return -1;
+    if(finish_files(BOOL(cfg,"lazyPlain")))return -1;
     char old[PATHBUF],tmp[PATHBUF];
     path(old,"%s/current",base); path(tmp,"%s/.next",base);
     if(!same(old)){

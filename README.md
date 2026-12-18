@@ -36,7 +36,7 @@
 <a id="install"></a>
 ## Установка на OpenWrt
 
-Релиз **1.2.2-r1** собран с OpenWrt SDK **25.12.5** под musl и пакетный менеджер **apk**. Для установки через `opkg` эти пакеты не подходят. В комплекте нет готовых маршрутов, подписок, конфигураций VPN или личных списков. На чистой установке автоматическая передача в Detour отключена.
+Релиз **1.2.3-r1** собран с OpenWrt SDK **25.12.5** под musl и пакетный менеджер **apk**. Для установки через `opkg` эти пакеты не подходят. В комплекте нет готовых маршрутов, подписок, конфигураций VPN или личных списков. На чистой установке автоматическая передача в Detour отключена.
 
 ### 1. Узнайте архитектуру
 
@@ -56,19 +56,19 @@ grep '^DISTRIB_ARCH=' /etc/openwrt_release
 
 | Значение `/etc/apk/arch` | Пакет ListForge | OpenWrt target |
 | --- | --- | --- |
-| `aarch64_cortex-a53` | [Скачать для Cortex-A53](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-aarch64_cortex-a53-1.2.2-r1.apk) | `mediatek/filogic` |
-| `aarch64_cortex-a72` | [Скачать для Cortex-A72](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-aarch64_cortex-a72-1.2.2-r1.apk) | `bcm27xx/bcm2711` |
-| `arm_cortex-a7_neon-vfpv4` | [Скачать для Cortex-A7](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-arm_cortex-a7_neon-vfpv4-1.2.2-r1.apk) | `ipq40xx/generic` |
-| `mips_24kc` | [Скачать для MIPS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-mips_24kc-1.2.2-r1.apk) | `ath79/generic` |
-| `mipsel_24kc` | [Скачать для MIPSel](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-mipsel_24kc-1.2.2-r1.apk) | `ramips/mt7621` |
-| `x86_64` | [Скачать для x86-64](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/listforge-x86_64-1.2.2-r1.apk) | `x86/64` |
+| `aarch64_cortex-a53` | [Скачать для Cortex-A53](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-aarch64_cortex-a53-1.2.3-r1.apk) | `mediatek/filogic` |
+| `aarch64_cortex-a72` | [Скачать для Cortex-A72](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-aarch64_cortex-a72-1.2.3-r1.apk) | `bcm27xx/bcm2711` |
+| `arm_cortex-a7_neon-vfpv4` | [Скачать для Cortex-A7](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-arm_cortex-a7_neon-vfpv4-1.2.3-r1.apk) | `ipq40xx/generic` |
+| `mips_24kc` | [Скачать для MIPS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-mips_24kc-1.2.3-r1.apk) | `ath79/generic` |
+| `mipsel_24kc` | [Скачать для MIPSel](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-mipsel_24kc-1.2.3-r1.apk) | `ramips/mt7621` |
+| `x86_64` | [Скачать для x86-64](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/listforge-x86_64-1.2.3-r1.apk) | `x86/64` |
 
 Ещё два файла общие для всех архитектур.
 
-- [luci-app-listforge-1.2.2-r1.apk](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/luci-app-listforge-1.2.2-r1.apk) — страница LuCI.
-- [SHA256SUMS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/SHA256SUMS) — контрольные суммы.
+- [luci-app-listforge-1.2.3-r1.apk](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/luci-app-listforge-1.2.3-r1.apk) — страница LuCI.
+- [SHA256SUMS](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/SHA256SUMS) — контрольные суммы.
 
-Скопируйте эти три файла в `/tmp` роутера, сохранив имена. Подойдёт SCP или другой привычный способ передачи файлов. Для чтения без интернета можно отдельно скачать [руководство в HTML](https://github.com/Ruslik31/ListForge/releases/download/v1.2.2/guide.html) и открыть его на компьютере.
+Скопируйте эти три файла в `/tmp` роутера, сохранив имена. Подойдёт SCP или другой привычный способ передачи файлов. Для чтения без интернета можно отдельно скачать [руководство в HTML](https://github.com/Ruslik31/ListForge/releases/download/v1.2.3/guide.html) и открыть его на компьютере.
 
 ### 3. Проверьте и установите
 
@@ -84,8 +84,8 @@ apk add libc libgcc1 libjson-c5 curl ca-bundle rpcd luci-base
 ```sh
 cd /tmp
 arch=$(cat /etc/apk/arch)
-core="listforge-$arch-1.2.2-r1.apk"
-panel="luci-app-listforge-1.2.2-r1.apk"
+core="listforge-$arch-1.2.3-r1.apk"
+panel="luci-app-listforge-1.2.3-r1.apk"
 awk -v a="$core" -v b="$panel" '$2==a || $2==b' SHA256SUMS > listforge-check.sha256
 test "$(wc -l < listforge-check.sha256)" -eq 2 &&
   sha256sum -c listforge-check.sha256 &&
@@ -178,7 +178,9 @@ ubus call listforge status
 
 ### 11 файлов на выходе
 
-**Изменить состав → Форматы файлов** управляет экспортом. Первые три файла есть всегда. Файл без записей соответствующего типа может быть пустым.
+**Изменить состав → Форматы файлов** управляет экспортом. `domains.txt` и `cidr.txt` есть всегда. Файл без записей соответствующего типа может быть пустым.
+
+В версии **1.2.3** появился переключатель **Хранить общий TXT на роутере**. Если выключить его, смешанный список можно по-прежнему просматривать и скачивать. ListForge отдаёт его частями из двух файлов и экономит место в памяти. Если другое приложение читает `plain.txt` по постоянному пути, оставьте переключатель включённым. Списки только с доменами или только с адресами используют символическую ссылку и без того не занимают дополнительного места.
 
 | Файл | Назначение |
 | --- | --- |
@@ -225,7 +227,7 @@ ubus call listforge status
 
 Сервис написан на C. На роутере не нужны Node.js и Python. Данные читаются потоком, сортируются порциями с временными файлами. Страница получает скачиваемые файлы частями по 16 КиБ. Отдельный сетевой порт ListForge не открывает.
 
-- На небольшом роутере оставьте три базовых TXT, начните с одного источника и проверьте раздел **Память роутера**. Временные файлы и предыдущая версия результата тоже занимают место.
+- На небольшом роутере начните с одного источника и проверьте раздел **Память роутера**. Временные файлы и предыдущая версия результата тоже занимают место.
 - В **Настройки** по умолчанию указаны лимит данных **8 МиБ** и резерв **8 МиБ**. Это пороги проверки. Память процессов, curl и файловая система требуют дополнительного запаса. Допустимые значения лимита от 1 до 512 МиБ, резерва от 4 до 128 МиБ.
 - `/tmp/listforge` находится в ОЗУ. При перезагрузке временные файлы пропадают, включённые списки собираются заново. Предыдущий результат переживает сбой обновления, пока доступно само хранилище.
 - Для больших наборов смонтируйте накопитель с поддержкой символических ссылок, например ext4, и задайте пустой каталог вида `/mnt/usb/listforge`. После смены хранилища проверьте пути у подключённых приложений.
@@ -266,7 +268,7 @@ free
 
 ### Обновление и удаление
 
-При обновлении сохраните `/etc/listforge/` и старые APK. Установите новую пару из одного релиза по инструкции выше, предварительно просмотрев план. При обновлении сервиса он перезапускается. Обновление панели перечитывает rpcd. Для перехода с 1.2.0-r1 на новый поиск в 1.2.2-r1 достаточно обновить только `luci-app-listforge`.
+При обновлении сохраните `/etc/listforge/` и старые APK. Установите новую пару из одного релиза по инструкции выше, предварительно просмотрев план. При обновлении сервиса он перезапускается. Обновление панели перечитывает rpcd. Для управления хранением общего TXT обновите сервис и страницу LuCI вместе. При обновлении существующие настройки сохраняются.
 
 Перед удалением отключите **Только через VPN** в защищённых списках, дождитесь применения и уберите пути из приложений, которые их используют. Посмотрите план и лишь затем удалите пакеты.
 

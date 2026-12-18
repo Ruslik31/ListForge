@@ -40,8 +40,19 @@ async function run(browser) {
       const links = arrange(fixture).find(x => x.id === 'video').linked;
       if (links[0].kind !== expected || links[1].kind !== 'cidr') throw Error('Detour file type mismatch');
     }
-    const view = { extend: v => v }, ui = {}, L = { url: (...parts) => '/' + parts.join('/') };
-    const rpc = { declare: def => async () => {
+    const view = { extend: v => v }, L = { url: (...parts) => '/' + parts.join('/') };
+    const ui = {
+      showModal: (_title, nodes) => {
+        const modal = document.createElement('div');
+        modal.id = 'test-modal'; modal.append(...nodes); document.body.append(modal);
+      },
+      hideModal: () => document.querySelector('#test-modal')?.remove()
+    };
+    state.items[0].plainVirtual = true;
+    const rpc = { declare: def => async (...args) => {
+      if (def.method === 'chunk') return {data:'one.example\n192.0.2.1\n',eof:true,next:22,version:'gen-test01'};
+      if (def.method === 'get') return {config:{...state.items[0], manual:'one.example\n192.0.2.1', lazyPlain:true, min:1}};
+      if (def.method === 'save') { window.savedList = JSON.parse(args[0]); return {ok:true}; }
       if (def.method !== 'status') throw Error('Unexpected request');
       state.free += 2 ** 21; // force repaint
       return state;
@@ -65,6 +76,29 @@ async function run(browser) {
   };
   assert.equal(await cards.count(), 6);
   assert.equal(await clear.isVisible(), false);
+  const files = cards.first().getByRole('button', {name:'Файлы',exact:true});
+  await files.click();
+  const modal = page.locator('#test-modal');
+  assert.equal(await modal.locator('pre').textContent(), 'one.example\n192.0.2.1\n');
+  assert.equal(await modal.locator('.lf-path').isVisible(), false);
+  const [file] = await Promise.all([
+    page.waitForEvent('download', {timeout:5000}),
+    modal.getByRole('button',{name:'Скачать'}).click()
+  ]);
+  assert.equal(fs.readFileSync(await file.path(), 'utf8'), 'one.example\n192.0.2.1\n');
+  await modal.locator('select').selectOption('domains');
+  assert.equal(await modal.locator('.lf-path').inputValue(), '/tmp/listforge/out/video/current/domains.txt');
+  assert(await modal.locator('.lf-path').isVisible());
+  await modal.getByRole('button',{name:'Закрыть'}).click();
+  await cards.first().getByRole('button',{name:'Изменить состав'}).click();
+  await modal.locator('summary').filter({hasText:'Форматы файлов'}).click();
+  const persistent = modal.getByRole('checkbox',{name:/общий TXT/i});
+  assert(!await persistent.isChecked());
+  await persistent.check();
+  assert(await persistent.isChecked());
+  await modal.getByRole('button',{name:'Сохранить'}).click();
+  assert.equal(await page.evaluate(() => window.savedList.lazyPlain), false);
+  assert(!await modal.isVisible());
   await snapshot('preview');
   await page.locator('.lf-lens').click();
   assert(await input.evaluate(n => n === document.activeElement));

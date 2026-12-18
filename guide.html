@@ -10,7 +10,7 @@
 @media print{body{background:white;color:black;font-size:10pt}main{padding:0}nav{display:none}section{break-inside:avoid;padding:12px}a{color:inherit}}
 </style></head>
 <body><main>
-<header><div class="tag">LISTFORGE 1.2.2-r1 &nbsp; / &nbsp; OPENWRT · LUCI</div>
+<header><div class="tag">LISTFORGE 1.2.3-r1 &nbsp; / &nbsp; OPENWRT · LUCI</div>
 <h1>Один список из нескольких источников</h1>
 <p>Откройте в LuCI раздел <b>Службы → ListForge · Списки</b>. Здесь можно объединять домены, IP-адреса и сети, убирать лишнее и получать файлы для других приложений.</p>
 <nav><a href="#start">Первый список</a><a href="#auto">Обновления</a><a href="#files">Форматы и Detour</a><a href="#policy">Политики и VPN</a><a href="#small">Память</a><a href="#help">Если что-то пошло не так</a></nav>
@@ -33,8 +33,8 @@
 </ul></section>
 <section id="files"><h2>Что открыть в «Файлах»</h2>
 <table><thead><tr><th>Название</th><th>Содержимое</th></tr></thead><tbody>
-<tr><td><code>plain.txt</code></td><td>Все записи вместе, по одной на строку.</td></tr>
-<tr><td><code>domains.txt</code><br><code>cidr.txt</code></td><td>Отдельные файлы для доменов и адресов. Эти три TXT создаются всегда. В файле без подходящих записей будет ноль строк.</td></tr>
+<tr><td><code>plain.txt</code></td><td>Все записи вместе. Для экономии памяти снимите галочку «Хранить общий TXT на роутере» в разделе «Форматы файлов». Смешанный список можно будет скачать и просмотреть. Если другому приложению нужен постоянный путь к общему файлу, оставьте галочку.</td></tr>
+<tr><td><code>domains.txt</code><br><code>cidr.txt</code></td><td>Отдельные файлы для доменов и адресов создаются всегда. В файле без подходящих записей будет ноль строк.</td></tr>
 <tr><td><code>ipv4.txt</code><br><code>ipv6.txt</code></td><td>Адреса и сети выбранного семейства.</td></tr>
 <tr><td><code>clash.yaml</code><br><code>singbox.json</code><br><code>geosite.txt</code></td><td>Clash classical, исходный набор правил sing-box, доменные строки GeoSite. Форматы текстовые, без компиляции в SRS или DAT.</td></tr>
 <tr><td><code>hosts.txt</code><br><code>adblock.txt</code><br><code>dnsmasq.txt</code></td><td>Доменные правила для блокировки. Включайте только для соответствующих приложений.</td></tr>
